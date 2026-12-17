@@ -48,7 +48,8 @@ struct Index {
       this.status = `解压完成，共 ${fileCount} 个文件`;
       this.showToast('解压完成');
     } catch (e) {
-      this.status = '解压失败：' + JSON.stringify(e);
+      const errMsg: string = e instanceof Error ? e.message : JSON.stringify(e);
+      this.status = '解压失败：' + errMsg;
       this.showToast('解压失败');
     } finally {
       this.busy = false;
@@ -138,7 +139,7 @@ struct Index {
       .padding({ left: 24, right: 24, top: 20, bottom: 12 })
 
       if (this.busy) {
-        Progress({ type: ProgressType.Linear })
+        Progress({ value: 0, type: ProgressType.Linear })
           .width('90%')
           .color('#4A6CF7')
           .backgroundColor('#E8EAF6')
