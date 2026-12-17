@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "轻压 - 本地离线压缩工具"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "轻压主入口"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "轻压"
+    }
+  ]
+}
