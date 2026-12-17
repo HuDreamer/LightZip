@@ -1,14 +1,15 @@
 import { common } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
-import { ZipService, ExtractResult } from '../service/ZipService';
+import { ZipService, FileInfo, ExtractResult } from '../service/ZipService';
 
 @Entry
 @Component
 struct Index {
   @State status: string = '就绪';
   @State busy: boolean = false;
-  @State resultFiles: string[] = [];
+  @State resultFiles: FileInfo[] = [];
   @State lastOutDir: string = '';
+  @State hasResult: boolean = false;
 
   private getCtx(): common.UIAbilityContext {
     return this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -32,16 +33,57 @@ struct Index {
         return;
       }
       this.busy = true;
-      this.resultFiles = [];
+      this.hasResult = false;
       this.status = '正在解压…';
       const res: ExtractResult = await ZipService.extractZip(this.getCtx(), uris[0]);
       this.lastOutDir = res.outDir;
       this.resultFiles = res.files;
-      this.status = `解压完成，共 ${res.files.length} 项`;
+      this.hasResult = true;
+      let fileCount: number = 0;
+      for (const f of res.files) {
+        if (!f.isDir) {
+          fileCount++;
+        }
+      }
+      this.status = `解压完成，共 ${fileCount} 个文件`;
       this.showToast('解压完成');
     } catch (e) {
       this.status = '解压失败：' + JSON.stringify(e);
       this.showToast('解压失败');
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async onExport(): Promise<void> {
+    if (this.busy || !this.hasResult) {
+      return;
+    }
+    try {
+      const ctx = this.getCtx();
+      const documentPicker = new picker.DocumentViewPicker(ctx);
+      const filePaths: string[] = ZipService.getFilePaths(this.lastOutDir, this.resultFiles);
+      const fileNames: string[] = ZipService.getFileNames(this.resultFiles);
+      if (filePaths.length === 0) {
+        this.showToast('没有可导出的文件');
+        return;
+      }
+      const saveOptions = new picker.DocumentSaveOptions();
+      saveOptions.newFileNames = fileNames;
+      const outUris: string[] = await documentPicker.save(saveOptions);
+      if (!outUris || outUris.length === 0) {
+        return;
+      }
+      this.busy = true;
+      this.status = '正在导出…';
+      for (let i = 0; i < filePaths.length; i++) {
+        ZipService.copyPathToUri(filePaths[i], outUris[i]);
+      }
+      this.status = `已导出 ${filePaths.length} 个文件`;
+      this.showToast('导出完成');
+    } catch (e) {
+      this.status = '导出失败：' + JSON.stringify(e);
+      this.showToast('导出失败');
     } finally {
       this.busy = false;
     }
@@ -95,6 +137,14 @@ struct Index {
       .width('100%')
       .padding({ left: 24, right: 24, top: 20, bottom: 12 })
 
+      if (this.busy) {
+        Progress({ type: ProgressType.Linear })
+          .width('90%')
+          .color('#4A6CF7')
+          .backgroundColor('#E8EAF6')
+          .margin({ top: 8, bottom: 8 })
+      }
+
       Scroll() {
         Column({ space: 16 }) {
           Column() {
@@ -102,7 +152,7 @@ struct Index {
               .fontSize(18)
               .fontWeight(FontWeight.Medium)
               .fontColor('#1A1A1A')
-            Text('选择一个 .zip 文件，解压到本地')
+            Text('选择一个 .zip 文件，解压并查看内容')
               .fontSize(12)
               .fontColor('#8A8A8A')
               .margin({ top: 6 })
@@ -160,24 +210,46 @@ struct Index {
           .borderRadius(12)
           .backgroundColor('#FFFFFF')
 
-          if (this.resultFiles.length > 0) {
+          if (this.hasResult) {
             Column() {
-              Text('解压结果')
-                .fontSize(14)
-                .fontWeight(FontWeight.Medium)
-                .fontColor('#1A1A1A')
-              ForEach(this.resultFiles, (f: string) => {
-                Text(f)
+              Row() {
+                Text('解压结果')
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor('#1A1A1A')
+                Blank()
+                Button('导出到...')
+                  .height(32)
                   .fontSize(13)
-                  .fontColor('#444444')
-                  .margin({ top: 6 })
-                  .width('100%')
-              })
-              Text(`输出目录：${this.lastOutDir}`)
-                .fontSize(11)
-                .fontColor('#AAAAAA')
-                .margin({ top: 10 })
-                .width('100%')
+                  .enabled(!this.busy)
+                  .onClick(() => {
+                    this.onExport();
+                  })
+              }
+              .width('100%')
+
+              List() {
+                ForEach(this.resultFiles, (f: FileInfo) => {
+                  ListItem() {
+                    Row() {
+                      Text(f.name)
+                        .fontSize(13)
+                        .fontColor(f.isDir ? '#888888' : '#444444')
+                        .fontWeight(f.isDir ? FontWeight.Medium : FontWeight.Normal)
+                        .layoutWeight(1)
+                      if (!f.isDir) {
+                        Text(ZipService.formatSize(f.size))
+                          .fontSize(11)
+                          .fontColor('#AAAAAA')
+                      }
+                    }
+                    .width('100%')
+                    .height(36)
+                  }
+                })
+              }
+              .width('100%')
+              .divider({ strokeWidth: 0.5, color: '#EEEEEE' })
             }
             .alignItems(HorizontalAlign.Start)
             .width('100%')
